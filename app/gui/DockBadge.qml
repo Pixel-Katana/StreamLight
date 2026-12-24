@@ -17,8 +17,6 @@ Item {
 
     readonly property real _u: Theme.uiScale
     function _px(n) { return Math.round(n * _u) }
-    readonly property string _iconFamily: Qt.fontFamilies().indexOf("Segoe Fluent Icons") >= 0
-                                          ? "Segoe Fluent Icons" : "Segoe MDL2 Assets"
     readonly property color _fg:  onPicture ? Theme.stageText  : Theme.text
     readonly property color _fg2: onPicture ? Theme.stageText2 : Theme.text2
 
@@ -40,12 +38,11 @@ Item {
             width: dc._px(6); height: width; radius: width / 2
             color: dc.dot
         }
-        Text {
+        IconGlyph {
             visible: dc.glyph.length > 0
             anchors.verticalCenter: parent.verticalCenter
-            text: dc.glyph
-            font.family: dc._iconFamily
-            font.pixelSize: Math.round(14 * Theme.k)
+            glyph: dc.glyph
+            size: Math.round(14 * Theme.k)
             color: dc._fg2
         }
         Image {

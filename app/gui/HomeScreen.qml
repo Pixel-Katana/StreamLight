@@ -2223,7 +2223,11 @@ FocusScope {
     // screen is moved onto the host that just showed up without anything having to decide it.
     onHostCountChanged: {
         if (tabIndex > hostCount) tabIndex = hostCount
-        if (addTabSelected) currentHost = null
+        // Compared here and not through addTabSelected, which may not have caught up with the new
+        // count yet: that dropped the record the first probe had just pushed, and a saved host that
+        // was offline at launch kept no name and a dead Options button until its state changed.
+        if (tabIndex >= hostCount) currentHost = null
+        else if (hostProbes.itemAt(tabIndex)) hostProbes.itemAt(tabIndex).push()
         // The first host to show up is selected without tabIndex moving, so it is named here.
         if (_selectedUuid === "" && !addTabSelected) _selectedUuid = hostUuidAt(tabIndex)
     }
@@ -2992,8 +2996,8 @@ FocusScope {
         // nothing; 50 leaves a margin. The fix is Windows' own «Sync now».
         if (h.clockSkew !== undefined && Math.abs(h.clockSkew) > 50)
             return h.clockSkew < 0
-                ? qsTr("This device's clock is %1 s ahead of %2's · sync it in Windows").arg(-h.clockSkew).arg(h.name)
-                : qsTr("This device's clock is %1 s behind %2's · sync it in Windows").arg(h.clockSkew).arg(h.name)
+                ? (Qt.platform.os === "osx" ? qsTr("This device's clock is %1 s ahead of %2's · sync it in System Settings") : qsTr("This device's clock is %1 s ahead of %2's · sync it in Windows")).arg(-h.clockSkew).arg(h.name)
+                : (Qt.platform.os === "osx" ? qsTr("This device's clock is %1 s behind %2's · sync it in System Settings") : qsTr("This device's clock is %1 s behind %2's · sync it in Windows")).arg(h.clockSkew).arg(h.name)
         return ""
     }
 
@@ -3086,7 +3090,8 @@ FocusScope {
         // PyroWave Test (7.0.0): only on a host that offers PyroWave at all. Greyed with the
         // reason when it can't run; once run, the tile says when and what it found.
         if (h.online && h.paired && h.pyroWaveTest > 0) {
-            var pwWhy = !SystemProperties.hasPyroWave ? qsTr("not on this device")
+            // The test itself runs on D3D11: a Mac decodes PyroWave but cannot run it.
+            var pwWhy = !SystemProperties.hasPyroWave || Qt.platform.os === "osx" ? qsTr("not on this device")
                       : h.pyroWaveTest < 2           ? qsTr("host too old")
                       : h.tailscaleActive            ? qsTr("local network only")
                       : ""

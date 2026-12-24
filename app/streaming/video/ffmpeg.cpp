@@ -72,7 +72,7 @@ extern "C" {
 
 bool FFmpegVideoDecoder::isHardwareAccelerated()
 {
-    // PyroWave decodes on the GPU in Vulkan compute
+    // PyroWave decodes on the GPU, in Vulkan or Metal compute
     return m_PyroWaveActive || m_HwDecodeCfg != nullptr ||
             (getAVCodecCapabilities(m_VideoDecoderCtx->codec) & AV_CODEC_CAP_HARDWARE) != 0;
 }
@@ -2789,6 +2789,9 @@ bool FFmpegVideoDecoder::initializePyroWave(PDECODER_PARAMETERS params)
     m_BackendRenderer = new D3D11VARenderer(0);
 #elif defined(Q_OS_LINUX) && defined(HAVE_LIBPLACEBO_VULKAN)
     m_BackendRenderer = new PlVkRenderer();
+#elif defined(Q_OS_DARWIN)
+    // "Software" only tells it that VideoToolbox is not the decoder: the frames are its kind
+    m_BackendRenderer = VTMetalRendererFactory::createRenderer(false);
 #else
     SDL_LogError(SDL_LOG_CATEGORY_APPLICATION,
                  "PyroWave has no video renderer on this platform");
@@ -2813,8 +2816,11 @@ bool FFmpegVideoDecoder::initializePyroWave(PDECODER_PARAMETERS params)
     config.height = params->height;
     config.chroma444 = (params->videoFormat & VIDEO_FORMAT_MASK_YUV444) != 0;
     config.tenBit = (params->videoFormat & VIDEO_FORMAT_MASK_10BIT) != 0;
-#ifndef Q_OS_WIN32
+#if !defined(Q_OS_WIN32) && !defined(Q_OS_DARWIN)
     config.vulkanPool = m_BackendRenderer->getPyroWaveVulkanPool();
+#endif
+#ifdef Q_OS_DARWIN
+    config.fullRange = Session::get() && Session::get()->streamColorRange() == COLOR_RANGE_FULL;
 #endif
 
     m_PyroWave = std::make_unique<PyroWaveDecoder>();

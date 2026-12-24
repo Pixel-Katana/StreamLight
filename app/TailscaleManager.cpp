@@ -15,10 +15,16 @@
 #include <tlhelp32.h>
 #endif
 
+#ifdef Q_OS_DARWIN
+#include "backend/macnative.h"
+#endif
+
 // Tailscale-ipn.exe is the background IPN/tray process. Launching it is what
 // brings the Tailscale VPN online. The CLI (tailscale.exe) only issues commands
 // to an already-running daemon, so it is not what we want to spawn.
+#ifdef Q_OS_WIN32
 static const wchar_t* kTailscaleProcessName = L"tailscale-ipn.exe";
+#endif
 
 // Searches the Windows Uninstall registry hives for an entry whose DisplayName
 // contains "Tailscale" and returns the path to tailscale-ipn.exe derived from
@@ -92,6 +98,8 @@ QString TailscaleManager::discoverExecutable()
                     candidate.toUtf8().constData());
         return candidate;
     }
+#elif defined(Q_OS_DARWIN)
+    return MacNative::tailscalePath();
 #endif
     return {};
 }
@@ -119,6 +127,8 @@ bool TailscaleManager::isAlreadyRunning()
 
     CloseHandle(snapshot);
     return found;
+#elif defined(Q_OS_DARWIN)
+    return MacNative::tailscaleRunning();
 #else
     return false;
 #endif
@@ -160,6 +170,8 @@ bool TailscaleManager::launch(const QString& exePath)
     SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                 "TailscaleManager: CreateProcessW failed (error %lu)",
                 (unsigned long)GetLastError());
+#elif defined(Q_OS_DARWIN)
+    return MacNative::launchTailscale(exePath);
 #else
     Q_UNUSED(exePath);
 #endif
@@ -213,5 +225,7 @@ void TailscaleManager::autoStart()
         launch(exePath);
     });
     timer->start();
+#else
+    launch(exePath);
 #endif
 }

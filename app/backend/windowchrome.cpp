@@ -96,6 +96,18 @@ void WindowChrome::attach(QWindow* window)
     m_Hwnd = hwnd;
     refreshFrame(hwnd);
     updateMetrics();
+#elif defined(Q_OS_DARWIN)
+    if (window == nullptr || m_Window != nullptr) {
+        return;
+    }
+
+    // The page runs up behind the title bar, whose buttons stay macOS's own: the inset keeps the
+    // content clear of them, and with no width of ours CaptionButtons draws nothing.
+    m_Window = window;
+    m_ButtonWidth = 0;
+    window->setFlags(window->flags() | Qt::ExpandedClientAreaHint | Qt::NoTitleBarBackgroundHint);
+    connect(window, &QWindow::safeAreaMarginsChanged, this, &WindowChrome::updateMetrics);
+    updateMetrics();
 #else
     Q_UNUSED(window)
 #endif
@@ -468,6 +480,13 @@ void WindowChrome::updateMetrics()
     if (m_Inset != inset || m_ButtonWidth != buttonWidth) {
         m_Inset = inset;
         m_ButtonWidth = buttonWidth;
+        emit insetChanged();
+    }
+#elif defined(Q_OS_DARWIN)
+    // 0 in full screen, but for the notch.
+    const int inset = m_Window != nullptr ? m_Window->safeAreaMargins().top() : 0;
+    if (m_Inset != inset) {
+        m_Inset = inset;
         emit insetChanged();
     }
 #endif

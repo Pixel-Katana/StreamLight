@@ -50,6 +50,9 @@
 #include "singleinstance.h"
 #include "path.h"
 #include "logfile.h"
+#ifdef Q_OS_DARWIN
+#include "backend/macnative.h"
+#endif
 #include "backend/logsandcache.h"
 #include "backend/gameart.h"
 #include "backend/steamartwork.h"
@@ -1275,6 +1278,9 @@ int main(int argc, char *argv[])
     // Serves "image://gradient/..." — every large gradient in the app goes through it so the
     // ramps are dithered as they are quantised instead of banding. See backend/gradientimage.h.
     engine.addImageProvider(QLatin1String("gradient"), new DitheredGradientProvider);
+#ifdef Q_OS_DARWIN
+    engine.addImageProvider(QLatin1String("symbols"), MacNative::createSymbolProvider());
+#endif
 
     QString initialView;
     bool hasGUI = true;

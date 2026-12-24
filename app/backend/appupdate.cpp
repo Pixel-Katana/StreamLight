@@ -315,6 +315,11 @@ void AppUpdate::clearDownloads()
 
 bool AppUpdate::updateAvailable() const
 {
+#ifdef Q_OS_DARWIN
+    // The releases carry a Windows installer only: a newer one is still named in About, with
+    // nothing to press.
+    return false;
+#endif
     return !m_LatestStreamLight.isEmpty()
             && !parseVersion(m_LatestStreamLight).isEmpty()
             && !parseVersion(installedVersion()).isEmpty()

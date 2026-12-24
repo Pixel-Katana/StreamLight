@@ -15,6 +15,10 @@
 
 #include "uisound.h"
 
+#ifdef Q_OS_DARWIN
+#include "macnative.h"
+#endif
+
 #include <QCoreApplication>
 #include <QGuiApplication>
 #include <QFile>
@@ -27,6 +31,8 @@
 #include <QSettings>
 #include <QTimer>
 #include <QtEndian>
+
+#include <memory>
 
 #include <atomic>
 
@@ -182,6 +188,11 @@ struct UiSound::Impl
     HPOWERNOTIFY            displayNotify = nullptr;
     DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS displayParams {};
 };
+#elif defined(Q_OS_DARWIN)
+struct UiSound::Impl
+{
+    std::unique_ptr<MacNative::Sound> sounds[4];     // null while the output is let go
+};
 #else
 struct UiSound::Impl {};
 #endif
@@ -224,6 +235,8 @@ UiSound::UiSound(QObject* parent)
         m_Impl->displayNotify = nullptr;
         qWarning() << "UiSound: no screen state notifications; the output stays open with the screen off";
     }
+#elif defined(Q_OS_DARWIN)
+    MacNative::onScreensAwake([this](bool awake) { setScreenOn(awake); });
 #endif
 }
 
@@ -264,6 +277,12 @@ void UiSound::applyVolume()
     // track within the top 6 dB, where the ear hears little difference.
     const float level = float(m_Volume) / 100.0f;
     if (m_Impl->master) m_Impl->master->SetVolume(level * level);
+#elif defined(Q_OS_DARWIN)
+    // Squared for the same reason as above.
+    const float level = float(m_Volume) / 100.0f;
+    for (auto& sound : m_Impl->sounds) {
+        if (sound) sound->setVolume(level * level);
+    }
 #endif
 }
 
@@ -477,6 +496,8 @@ void UiSound::playNow(int kind)
     if (SUCCEEDED(voice->SubmitSourceBuffer(&buffer))) {
         voice->Start(0);
     }
+#elif defined(Q_OS_DARWIN)
+    if (ensureEngine()) m_Impl->sounds[kind]->play();
 #endif
 }
 
@@ -519,6 +540,16 @@ bool UiSound::ensureEngine()
         }
     }
     return true;
+#elif defined(Q_OS_DARWIN)
+    if (!m_Impl->sounds[0]) {
+        for (int k = 0; k < 4; k++) {
+            QFile f(QString::fromLatin1(ClipPath[k]));
+            if (!f.open(QIODevice::ReadOnly)) qWarning() << "UiSound: could not read" << ClipPath[k];
+            m_Impl->sounds[k] = std::make_unique<MacNative::Sound>(f.isOpen() ? f.readAll() : QByteArray(), VoiceCount[k]);
+        }
+        applyVolume();
+    }
+    return true;
 #else
     return false;
 #endif
@@ -535,5 +566,7 @@ void UiSound::teardown()
     if (d->master) { d->master->DestroyVoice(); d->master = nullptr; }
     if (d->engine) { d->engine->Release(); d->engine = nullptr; }
     d->callback.broken = false;
+#elif defined(Q_OS_DARWIN)
+    for (auto& sound : m_Impl->sounds) sound.reset();
 #endif
 }

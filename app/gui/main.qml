@@ -165,6 +165,9 @@ ApplicationWindow {
     minimumHeight: 720
     title: "StreamLight"
     font.family: Theme.family
+    // The pages clear the title bar themselves (WindowChrome.inset); Qt would add the same strip
+    // again where the system reports it as a safe area, as macOS does.
+    topPadding: 0
 
     // ── Embedded UI fonts (matches StreamTweak) ───────────────────────────────
     FontLoader { source: "qrc:/res/fonts/DMSans-Regular.ttf" }

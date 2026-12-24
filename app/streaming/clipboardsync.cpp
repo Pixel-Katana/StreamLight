@@ -12,6 +12,15 @@
 #include <windows.h>
 #endif
 
+#ifdef Q_OS_DARWIN
+#include "backend/macnative.h"
+#endif
+
+// The two platforms with a clipboard implementation below; elsewhere the class does nothing.
+#if defined(Q_OS_WIN) || defined(Q_OS_DARWIN)
+#define HAVE_LOCAL_CLIPBOARD
+#endif
+
 unsigned long ClipboardSync::s_BaselineSeq = 0;
 
 namespace
@@ -172,11 +181,42 @@ namespace
         return cleared;
     }
 #endif
+
+#ifdef Q_OS_DARWIN
+    // The same few operations over NSPasteboard, which has no owner window to pass and whose
+    // change count is the sequence number.
+    using HWND = void*;
+    using DWORD = unsigned long;
+    using Kind = MacNative::ClipboardText::Kind;
+
+    DWORD GetClipboardSequenceNumber()
+    {
+        return MacNative::clipboardSequence();
+    }
+
+    MacNative::ClipboardText readLocal(HWND)
+    {
+        return MacNative::readClipboard(ClipboardSync::MaxTextBytes);
+    }
+
+    DWORD writeLocal(HWND, const QString& text, bool sensitive)
+    {
+        return MacNative::writeClipboard(text, sensitive);
+    }
+
+    bool clearIfUnchanged(HWND, DWORD seq)
+    {
+        if (MacNative::clipboardSequence() != seq)
+            return false;
+        MacNative::clearClipboard();
+        return true;
+    }
+#endif
 }
 
 void ClipboardSync::captureBaseline()
 {
-#ifdef Q_OS_WIN
+#ifdef HAVE_LOCAL_CLIPBOARD
     s_BaselineSeq = GetClipboardSequenceNumber();
 #endif
 }
@@ -211,7 +251,7 @@ ClipboardSync::~ClipboardSync()
 
 void ClipboardSync::start()
 {
-#ifdef Q_OS_WIN
+#ifdef HAVE_LOCAL_CLIPBOARD
     if (m_Starting || m_Active || m_Dead || m_Finishing)
         return;
     m_Starting = true;
@@ -221,7 +261,7 @@ void ClipboardSync::start()
 
 void ClipboardSync::onKeyReply(const QString& reply)
 {
-#ifdef Q_OS_WIN
+#ifdef HAVE_LOCAL_CLIPBOARD
     m_Starting = false;
     if (reply.startsWith(QLatin1String("KEY "))) {
         QByteArray wrapped = QByteArray::fromBase64(reply.mid(4).toLatin1());
@@ -260,7 +300,7 @@ void ClipboardSync::onKeyReply(const QString& reply)
 
 void ClipboardSync::poll()
 {
-#ifdef Q_OS_WIN
+#ifdef HAVE_LOCAL_CLIPBOARD
     const quint64 now = SDL_GetTicks64();
     if (!m_Active) {
         if (!m_Starting && !m_Dead && !m_Finishing && m_RetryAtMs != 0 && now >= m_RetryAtMs) {
@@ -297,7 +337,7 @@ void ClipboardSync::onFocusLost()
 
 void ClipboardSync::sendLocal()
 {
-#ifdef Q_OS_WIN
+#ifdef HAVE_LOCAL_CLIPBOARD
     if (!m_Active)
         return;
     if (m_SendBusy) {
@@ -305,11 +345,13 @@ void ClipboardSync::sendLocal()
         return;
     }
 
-    Snapshot s = readLocal(static_cast<HWND>(m_Owner));
+    auto s = readLocal(static_cast<HWND>(m_Owner));
     switch (s.kind) {
+#ifdef Q_OS_WIN
     case Kind::Busy:
         m_LastLocalSeq = 0;   // read it again on the next poll
         return;
+#endif
     case Kind::Own:           // we wrote it for the host: do not send it back
     case Kind::NoText:
         return;
@@ -420,7 +462,7 @@ void ClipboardSync::fetchHost()
 
 void ClipboardSync::onGetReply(const QString& reply, bool allowSensitive)
 {
-#ifdef Q_OS_WIN
+#ifdef HAVE_LOCAL_CLIPBOARD
     if (reply.startsWith(QLatin1String("CLIP "))) {
         const QStringList parts = reply.split(QLatin1Char(' '));
         if (parts.size() != 3)
@@ -489,7 +531,7 @@ void ClipboardSync::onGetReply(const QString& reply, bool allowSensitive)
 
 void ClipboardSync::clearHeldPassword(const char* why)
 {
-#ifdef Q_OS_WIN
+#ifdef HAVE_LOCAL_CLIPBOARD
     m_PasswordTimer.stop();
     if (m_HeldPasswordSeq == 0)
         return;
@@ -519,7 +561,7 @@ void ClipboardSync::noticeTooLarge()
 
 void ClipboardSync::finish()
 {
-#ifdef Q_OS_WIN
+#ifdef HAVE_LOCAL_CLIPBOARD
     m_Finishing = true;
     // Same rule as fetchHost(): without a number from STATS, what the host holds may predate
     // the stream.

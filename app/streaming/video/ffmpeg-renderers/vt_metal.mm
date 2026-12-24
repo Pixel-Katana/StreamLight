@@ -152,6 +152,9 @@ public:
             return true;
         }
 
+        // The overlays are measured on the size they are drawn into
+        Overlay::OverlayManager::setViewportSize(drawableWidth, drawableHeight);
+
         // Determine the correct scaled size for the video region
         SDL_Rect src, dst;
         src.x = src.y = 0;
@@ -489,20 +492,16 @@ public:
             SDL_AtomicUnlock(&m_OverlayLock);
 
             if (overlayTexture) {
-                SDL_FRect renderRect = {};
-                if (i == Overlay::OverlayStatusUpdate) {
-                    // Bottom Left
-                    renderRect.x = 0;
-                    renderRect.y = 0;
-                }
-                else if (i == Overlay::OverlayDebug) {
-                    // Top left
-                    renderRect.x = 0;
-                    renderRect.y = m_LastDrawableHeight - overlayTexture.height;
-                }
-
-                renderRect.w = overlayTexture.width;
-                renderRect.h = overlayTexture.height;
+                // Where every overlay goes is the OverlayManager's answer, counting y from the
+                // top. Normalized device coordinates count it from the bottom.
+                const SDL_Rect place = Overlay::OverlayManager::overlayRect((Overlay::OverlayType)i,
+                                                                            m_LastDrawableWidth, m_LastDrawableHeight,
+                                                                            (int)overlayTexture.width, (int)overlayTexture.height);
+                SDL_FRect renderRect;
+                renderRect.x = place.x;
+                renderRect.y = m_LastDrawableHeight - place.y - place.h;
+                renderRect.w = place.w;
+                renderRect.h = place.h;
 
                 // Convert screen space to normalized device coordinates
                 StreamUtils::screenSpaceToNormalizedDeviceCoords(&renderRect, m_LastDrawableWidth, m_LastDrawableHeight);
@@ -707,6 +706,11 @@ public:
 
             // Allow tearing if V-Sync is off (also requires direct display path)
             m_MetalLayer.displaySyncEnabled = params->enableVsync;
+
+            // An overlay can be built before the first frame arrives
+            int drawableWidth, drawableHeight;
+            SDL_Metal_GetDrawableSize(m_Window, &drawableWidth, &drawableHeight);
+            Overlay::OverlayManager::setViewportSize(drawableWidth, drawableHeight);
         }
 
         return true;
@@ -721,15 +725,14 @@ public:
             return;
         }
 
-        SDL_AtomicLock(&m_OverlayLock);
-        auto oldTexture = m_OverlayTextures[type];
-        m_OverlayTextures[type] = nullptr;
-        SDL_AtomicUnlock(&m_OverlayLock);
-
-        [oldTexture release];
-
-        // If the overlay is disabled, we're done
+        // If the overlay is disabled, drop its texture and we're done
         if (!overlayEnabled) {
+            SDL_AtomicLock(&m_OverlayLock);
+            auto oldTexture = m_OverlayTextures[type];
+            m_OverlayTextures[type] = nullptr;
+            SDL_AtomicUnlock(&m_OverlayLock);
+
+            [oldTexture release];
             SDL_FreeSurface(newSurface);
             return;
         }
@@ -756,9 +759,14 @@ public:
         SDL_FreeSurface(newSurface);
         newSurface = nullptr;
 
+        // Swap only once the new texture is filled, so that no frame is drawn without the
+        // overlay while it uploads (the bar is rebuilt every second).
         SDL_AtomicLock(&m_OverlayLock);
+        auto oldTexture = m_OverlayTextures[type];
         m_OverlayTextures[type] = newTexture;
         SDL_AtomicUnlock(&m_OverlayLock);
+
+        [oldTexture release];
     }}
 
     virtual bool prepareDecoderContext(AVCodecContext* context, AVDictionary**) override

@@ -1409,9 +1409,9 @@ FocusScope {
     function _themeNoticeText() {
         var name = Theme.light ? qsTr("Light") : qsTr("Dark")
         if (!Theme.forced)
-            return Theme.mode === Theme.ModeSystem ? qsTr("Following Windows") : qsTr("Automatic theme")
+            return Theme.mode === Theme.ModeSystem ? (Qt.platform.os === "osx" ? qsTr("Following macOS") : qsTr("Following Windows")) : qsTr("Automatic theme")
         if (Theme.mode === Theme.ModeSystem)
-            return qsTr("%1 until Windows changes theme").arg(name)
+            return (Qt.platform.os === "osx" ? qsTr("%1 until macOS changes theme") : qsTr("%1 until Windows changes theme")).arg(name)
         var until = Theme.forcedUntilMinutes
         if (until < 0)
             return name

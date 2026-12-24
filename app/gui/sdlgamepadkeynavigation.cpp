@@ -17,6 +17,7 @@
 #include <windows.h>   // 8.7.0: GetModuleHandleW / GetProcAddress for SDL3's power calls
 #endif
 
+#include "path.h"
 #include "settings/mappingmanager.h"
 #include "backend/uisound.h"
 #include "backend/xboxpadpower.h"
@@ -28,7 +29,12 @@ static void slDbg(const QString& line)
 {
     static QFile* f = nullptr;
     if (!f) {
+#ifdef Q_OS_DARWIN
+        // Inside the bundle it would break the code signature.
+        f = new QFile(Path::getLogDir() + "/streamlight_pad.log");
+#else
         f = new QFile(QCoreApplication::applicationDirPath() + "/streamlight_pad.log");
+#endif
         // Next to the executable is not writable in an install under Program Files: the
         // log is then simply off, which the isOpen() below already handles.
         if (!f->open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Text)) {

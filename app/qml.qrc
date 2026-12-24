@@ -8,6 +8,7 @@
         <file>gui/HomeScreen.qml</file>
         <file>gui/HostStage.qml</file>
         <file>gui/DockBadge.qml</file>
+        <file>gui/IconGlyph.qml</file>
         <file>gui/StatusCluster.qml</file>
         <file>gui/DitheredGradient.qml</file>
         <file>gui/StageBackgroundDialog.qml</file>

@@ -105,9 +105,6 @@ Popup {
         default:             return ""   // more
         }
     }
-    // Windows 11 names it Segoe Fluent Icons, Windows 10 Segoe MDL2 Assets — same code points.
-    readonly property string _iconFamily: Qt.fontFamilies().indexOf("Segoe Fluent Icons") >= 0
-                                          ? "Segoe Fluent Icons" : "Segoe MDL2 Assets"
 
     contentItem: ListView {
         id: list
@@ -199,12 +196,11 @@ Popup {
                             Rectangle { required property string modelData; width: dlg._px(9); height: dlg._px(9); color: modelData }
                         }
                     }
-                    Text {
+                    IconGlyph {
                         anchors.centerIn: parent
                         visible: !row._hasImg && modelData.winMark !== true
-                        text: dlg._glyph(modelData.kind)
-                        font.family: dlg._iconFamily
-                        font.pixelSize: dlg._px(18)
+                        glyph: dlg._glyph(modelData.kind)
+                        size: dlg._px(18)
                         color: row._ink
                     }
                 }

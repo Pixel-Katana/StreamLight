@@ -6,8 +6,8 @@
 // Reads the wired link speed of the interface that actually reaches a given host.
 //
 // Qt has no API for link speed — QNetworkInterface exposes addresses, flags and type but
-// not the negotiated rate — so this is platform code. Only Windows is implemented; every
-// other platform reports Unknown, which leaves the host-link-matching feature inert with a
+// not the negotiated rate — so this is platform code. Only Windows and macOS are implemented;
+// every other platform reports Unknown, which leaves the host-link-matching feature inert with a
 // stated reason rather than silently doing nothing.
 //
 // It deliberately measures *the interface that routes to this host*, not "the Ethernet

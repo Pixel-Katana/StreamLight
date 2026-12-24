@@ -3,6 +3,9 @@
 // added, so a later sync against Nonary is a plain diff. Say so here if you change anything.
 
 #include "networkbuffers.h"
+#ifdef Q_OS_DARWIN
+#include "linkspeed.h"
+#endif
 
 #include <QClipboard>
 #include <QDir>
@@ -331,6 +334,10 @@ int NetworkBuffers::wiredLinkMbps(bool* wirelessConnected)
 int NetworkBuffers::routedWiredLinkMbps(const QHostAddress& host)
 {
     if (host.isNull()) return 0;
+#ifdef Q_OS_DARWIN
+    const LinkSpeed::Info link = LinkSpeed::probeForHost(host);
+    return link.usable() ? int(link.mbps) : 0;
+#endif
     QUdpSocket route;
     route.connectToHost(host, 9);
     if (!route.waitForConnected(200)) return 0;

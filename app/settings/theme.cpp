@@ -1,5 +1,8 @@
 #include "theme.h"
 #include "backend/windowslocation.h"
+#ifdef Q_OS_DARWIN
+#include "backend/macnative.h"
+#endif
 #include "backend/uianimationdriver.h"
 
 #include <QDateTime>
@@ -120,6 +123,8 @@ Theme::Theme(QObject* parent)
     if (SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION, 0, &animations, 0)) {
         m_SystemReducesAnimations = !animations;
     }
+#elif defined(Q_OS_DARWIN)
+    m_SystemReducesAnimations = MacNative::reduceMotion();
 #endif
     // ⚠️ Always off since 26/11/2026 (plan §10.3.8): the row is gone from Settings. It was born for
     // the blurred glass, and the panels are flat tints again as in 8.8.4 (which had no such

@@ -704,6 +704,9 @@ FocusScope {
      * The real cost was never the count, it was that the LB/RB ring did not wrap: About back
      * to Video was nine presses. That is fixed where it belonged, in Keys.onPressed above.
      */
+    // Settings that only Windows has (the TV service, the sign-in task, the Steam pictures) are not shown.
+    readonly property bool _mac: Qt.platform.os === "osx"
+
     readonly property var _tabs: [
         { key: "video",       label: qsTr("Video")     },
         { key: "audio",       label: qsTr("Audio")     },
@@ -721,7 +724,7 @@ FocusScope {
         // 22/12/2026: animated lessons, one per feature that is hard to find by itself.
         { key: "guide",       label: qsTr("Guide"), since: "9.4.0" },
         { key: "about",       label: qsTr("About")     }
-    ]
+    ].filter(function(t) { return !(_mac && t.key === "tv") })
     function _ti(key) {
         for (var i = 0; i < _tabs.length; i++)
             if (_tabs[i].key === key) return i
@@ -1711,7 +1714,7 @@ FocusScope {
                                 }
                                 Label {
                                     text: settingsScreen._vrrActive ? qsTr("Borderless with VRR")
-                                                                    : qsTr("Fullscreen is fastest · Borderless allows Alt+Tab and overlays")
+                                                                    : (settingsScreen._mac ? qsTr("Fullscreen is fastest · Borderless allows Cmd+Tab and overlays") : qsTr("Fullscreen is fastest · Borderless allows Alt+Tab and overlays"))
                                     font.family: Theme.family
                                     font.pixelSize: Theme.pxSmall
                                     color: settingsScreen._textDim
@@ -2892,7 +2895,7 @@ FocusScope {
                                     color: settingsScreen._text
                                 }
                                 Label {
-                                    text: qsTr("Alt+Tab and the like · never Ctrl+Alt+Del")
+                                    text: settingsScreen._mac ? qsTr("Cmd+Tab and the like") : qsTr("Alt+Tab and the like · never Ctrl+Alt+Del")
                                     font.family: Theme.family
                                     font.pixelSize: Theme.pxSmall
                                     color: settingsScreen._textDim
@@ -3390,7 +3393,8 @@ FocusScope {
                                     width: parent.width
                                     wrapMode: Text.WordWrap
                                     text: Theme.locationState === 2
-                                          ? qsTr("Sunrise and sunset need location turned on in Windows")
+                                          ? (settingsScreen._mac ? qsTr("Sunrise and sunset are not available on macOS · the two hours below are used")
+                                                                  : qsTr("Sunrise and sunset need location turned on in Windows"))
                                           : Theme.effectiveAutoHow === 1
                                             ? qsTr("Light between the two hours below")
                                           : Theme.locationState === 0
@@ -4202,6 +4206,7 @@ FocusScope {
                 }
 
                 Label {
+                    visible: !settingsScreen._mac
                     text: qsTr("Windows and Steam")
                     // S38 (08/12/2026, Marcello): Interface in cards by subject, titled as Video's.
                     objectName: "sectionTitle"
@@ -4218,6 +4223,7 @@ FocusScope {
                 }
 
                 Rectangle {
+                    visible: !settingsScreen._mac
                     width: parent.width
                     color: "transparent"
                     radius: settingsScreen._px(8)

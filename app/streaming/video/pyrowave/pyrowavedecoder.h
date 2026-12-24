@@ -1,6 +1,7 @@
 // Imported from Nonary/moonlight-qt, branch release/6.1.0-vrr18 at tag v6.1.0-vrr18 (1ad5848b), by Chase
 // Payne. GPLv3, the same licence as StreamLight. The body is verbatim: only this note was
 // added, so a later sync against Nonary is a plain diff. Say so here if you change anything.
+// Changed for macOS: Config::fullRange, and no vulkanPool. The implementation there is pyrowavemetal.mm.
 
 #pragma once
 
@@ -28,9 +29,13 @@ public:
         int height = 0;
         bool chroma444 = false;
         bool tenBit = false;
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__APPLE__)
         // Optional; without it frames are read back into system memory
         IPyroWaveVulkanPool* vulkanPool = nullptr;
+#endif
+#ifdef __APPLE__
+        // A CVPixelBuffer's format says its range, and AVSampleBufferDisplayLayer goes by it
+        bool fullRange = false;
 #endif
     };
 

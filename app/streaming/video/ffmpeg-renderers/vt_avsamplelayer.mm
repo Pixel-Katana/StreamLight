@@ -44,7 +44,7 @@ public:
           m_VsyncMutex(nullptr),
           m_VsyncPassed(nullptr)
     {
-        SDL_zero(m_OverlayTextFields);
+        SDL_zero(m_OverlayViews);
         for (int i = 0; i < Overlay::OverlayMax; i++) {
             m_OverlayUpdateBlocks[i] = dispatch_block_create(DISPATCH_BLOCK_DETACHED, ^{
                 updateOverlayOnMainThread((Overlay::OverlayType)i);
@@ -87,9 +87,9 @@ public:
         }
 
         for (int i = 0; i < Overlay::OverlayMax; i++) {
-            if (m_OverlayTextFields[i] != nullptr) {
-                [m_OverlayTextFields[i] removeFromSuperview];
-                [m_OverlayTextFields[i] release];
+            if (m_OverlayViews[i] != nullptr) {
+                [m_OverlayViews[i] removeFromSuperview];
+                [m_OverlayViews[i] release];
             }
         }
 
@@ -389,6 +389,10 @@ public:
 
             [contentView addSubview: m_StreamView];
 
+            // The overlays are measured on the size they are drawn into
+            NSSize viewport = getViewportSize();
+            Overlay::OverlayManager::setViewportSize((int)viewport.width, (int)viewport.height);
+
             if (params->enableFramePacing) {
                 if (!initializeVsyncCallback(&info)) {
                     return false;
@@ -399,39 +403,65 @@ public:
         return true;
     }}
 
+    // The size of the stream view in physical pixels, which is what overlays are measured in
+    NSSize getViewportSize()
+    {
+        return [m_StreamView convertSizeToBacking:m_StreamView.bounds.size];
+    }
+
     void updateOverlayOnMainThread(Overlay::OverlayType type)
     { @autoreleasepool {
-        // Lazy initialization for the overlay
-        if (m_OverlayTextFields[type] == nullptr) {
-            m_OverlayTextFields[type] = [[NSTextField alloc] initWithFrame:m_StreamView.bounds];
-            [m_OverlayTextFields[type] setBezeled:NO];
-            [m_OverlayTextFields[type] setDrawsBackground:NO];
-            [m_OverlayTextFields[type] setEditable:NO];
-            [m_OverlayTextFields[type] setSelectable:NO];
+        auto& overlayManager = Session::get()->getOverlayManager();
+        SDL_Surface* surface = overlayManager.getUpdatedOverlaySurface(type);
 
-            switch (type) {
-            case Overlay::OverlayDebug:
-                [m_OverlayTextFields[type] setAlignment:NSTextAlignmentLeft];
-                break;
-            case Overlay::OverlayStatusUpdate:
-                [m_OverlayTextFields[type] setAlignment:NSTextAlignmentRight];
-                break;
-            default:
-                break;
-            }
-
-            SDL_Color color = Session::get()->getOverlayManager().getOverlayColor(type);
-            [m_OverlayTextFields[type] setTextColor:[NSColor colorWithSRGBRed:color.r / 255.0 green:color.g / 255.0 blue:color.b / 255.0 alpha:color.a / 255.0]];
-            [m_OverlayTextFields[type] setFont:[NSFont messageFontOfSize:Session::get()->getOverlayManager().getOverlayFontSize(type)]];
-
-            [m_StreamView addSubview: m_OverlayTextFields[type]];
+        if (!overlayManager.isOverlayEnabled(type)) {
+            SDL_FreeSurface(surface);
+            [m_OverlayViews[type] setHidden:YES];
+            return;
         }
 
-        // Update text contents
-        [m_OverlayTextFields[type] setStringValue: [NSString stringWithUTF8String:Session::get()->getOverlayManager().getOverlayText(type)]];
+        // Enabled with no new surface: what is on screen is still current
+        if (surface == nullptr) {
+            [m_OverlayViews[type] setHidden:NO];
+            return;
+        }
 
-        // Unhide if it's enabled
-        [m_OverlayTextFields[type] setHidden: !Session::get()->getOverlayManager().isOverlayEnabled(type)];
+        // Lazy initialization for the overlay
+        if (m_OverlayViews[type] == nullptr) {
+            m_OverlayViews[type] = [[VTView alloc] initWithFrame:NSZeroRect];
+            [m_OverlayViews[type] setWantsLayer:YES];
+            [m_StreamView addSubview:m_OverlayViews[type]];
+        }
+
+        // The surface is straight (not premultiplied) ARGB8888. The CFData copies the pixels,
+        // because the CGImage outlives the surface.
+        SDL_assert(surface->format->format == SDL_PIXELFORMAT_ARGB8888);
+        CFDataRef pixels = CFDataCreate(kCFAllocatorDefault, (const UInt8*)surface->pixels,
+                                        (CFIndex)surface->pitch * surface->h);
+        CGDataProviderRef provider = CGDataProviderCreateWithCFData(pixels);
+        CGColorSpaceRef colorSpace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGImageRef image = CGImageCreate(surface->w, surface->h, 8, 32, surface->pitch, colorSpace,
+                                         (CGBitmapInfo)kCGImageAlphaFirst | kCGBitmapByteOrder32Little,
+                                         provider, nullptr, false, kCGRenderingIntentDefault);
+
+        // Views count y from the bottom, and in points
+        NSSize viewport = getViewportSize();
+        SDL_Rect place = Overlay::OverlayManager::overlayRect(type, (int)viewport.width, (int)viewport.height,
+                                                              surface->w, surface->h);
+        NSRect frame = NSMakeRect(place.x, viewport.height - place.y - place.h, place.w, place.h);
+
+        [CATransaction begin];
+        [CATransaction setDisableActions:YES];
+        [m_OverlayViews[type] setFrame:[m_StreamView convertRectFromBacking:frame]];
+        m_OverlayViews[type].layer.contents = (id)image;
+        [m_OverlayViews[type] setHidden:NO];
+        [CATransaction commit];
+
+        CGImageRelease(image);
+        CGColorSpaceRelease(colorSpace);
+        CGDataProviderRelease(provider);
+        CFRelease(pixels);
+        SDL_FreeSurface(surface);
     }}
 
     virtual void notifyOverlayUpdated(Overlay::OverlayType type) override
@@ -480,7 +510,7 @@ private:
     CMVideoFormatDescriptionRef m_FormatDesc;
     NSView* m_StreamView;
     dispatch_block_t m_OverlayUpdateBlocks[Overlay::OverlayMax];
-    NSTextField* m_OverlayTextFields[Overlay::OverlayMax];
+    NSView* m_OverlayViews[Overlay::OverlayMax];
     CVDisplayLinkRef m_DisplayLink;
     int m_LastColorSpace;
     CGColorSpaceRef m_ColorSpace;

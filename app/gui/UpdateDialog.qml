@@ -66,9 +66,6 @@ NavigableDialog {
     onPhaseChanged: _focusForPhase.restart()
     onOpened: _focusForPhase.restart()
 
-    // Windows' icon font, as the dock's badges (Segoe Fluent Icons on 11, MDL2 Assets on 10).
-    readonly property string _iconFamily: Qt.fontFamilies().indexOf("Segoe Fluent Icons") >= 0
-                                          ? "Segoe Fluent Icons" : "Segoe MDL2 Assets"
 
     function _fmtSize(mb) {
         if (mb <= 0) return ""
@@ -175,14 +172,13 @@ NavigableDialog {
                                     // A wash; the version of Windows that only the host can install in amber.
                                     color: grp.upgrade ? Qt.rgba(Theme.warning.r, Theme.warning.g, Theme.warning.b, 0.10)
                                                        : Qt.rgba(Theme.tintBase.r, Theme.tintBase.g, Theme.tintBase.b, 0.06)
-                                    Label {
+                                    IconGlyph {
                                         id: icon
                                         x: dlg._px(14); y: dlg._px(9)
-                                        text: modelData.category === "upgrade" ? ""
+                                        glyph: modelData.category === "upgrade" ? ""
                                             : modelData.category === "defender" ? ""
                                             : modelData.category === "optional" ? "" : ""
-                                        font.family: dlg._iconFamily
-                                        font.pixelSize: Math.round(16 * Theme.k)
+                                        size: Math.round(16 * Theme.k)
                                         color: grp.upgrade ? Theme.warning : Theme.text2
                                     }
                                     Column {

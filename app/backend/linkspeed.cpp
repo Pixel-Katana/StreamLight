@@ -9,6 +9,10 @@
 #include <netioapi.h>
 #endif
 
+#ifdef Q_OS_DARWIN
+#include "macnative.h"
+#endif
+
 namespace LinkSpeed
 {
 
@@ -95,6 +99,50 @@ Info probeForHost(const QHostAddress& host)
 
     info.status = Status::Wired;
     info.mbps   = mbps;
+    return info;
+}
+
+Info probeDefaultRoute()
+{
+    // Any off-link address resolves to the default-route interface; nothing is sent.
+    return probeForHost(QHostAddress(QStringLiteral("8.8.8.8")));
+}
+
+#elif defined(Q_OS_DARWIN)
+
+Info probeForHost(const QHostAddress& host)
+{
+    Info info;
+
+    if (host.isNull()) {
+        info.reason = QObject::tr("no address for this host yet");
+        return info;
+    }
+
+    const MacNative::Interface route = MacNative::interfaceForHost(host);
+    info.adapterName = route.name;
+    switch (route.kind) {
+    case MacNative::Interface::Unknown:
+        info.reason = QObject::tr("the route to this host could not be determined");
+        break;
+    case MacNative::Interface::Virtual:
+        info.status = Status::Virtual;
+        info.reason = QObject::tr("this device reaches the host through a VPN or virtual adapter");
+        break;
+    case MacNative::Interface::WiFi:
+        info.status = Status::Wireless;
+        info.reason = QObject::tr("this device reaches the host over Wi-Fi");
+        break;
+    case MacNative::Interface::Ethernet:
+        if (route.mbps == 0) {
+            info.status = Status::NoLinkSpeed;
+            info.reason = QObject::tr("this adapter does not report a link speed");
+            break;
+        }
+        info.status = Status::Wired;
+        info.mbps = route.mbps;
+        break;
+    }
     return info;
 }
 

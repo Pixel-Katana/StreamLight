@@ -167,7 +167,7 @@ macx {
         CONFIG += discord-rpc
     }
 
-    LIBS += -lobjc -framework VideoToolbox -framework AVFoundation -framework CoreVideo -framework CoreGraphics -framework CoreMedia -framework AppKit -framework Metal -framework QuartzCore
+    LIBS += -lobjc -framework VideoToolbox -framework AVFoundation -framework CoreVideo -framework CoreGraphics -framework CoreMedia -framework AppKit -framework IOKit -framework SystemConfiguration -framework Metal -framework QuartzCore
     CONFIG += ffmpeg
 }
 
@@ -542,12 +542,27 @@ macx {
     message(VideoToolbox renderer selected)
 
     SOURCES += \
+        backend/macnative.mm \
         streaming/video/ffmpeg-renderers/vt_base.mm \
         streaming/video/ffmpeg-renderers/vt_avsamplelayer.mm \
         streaming/video/ffmpeg-renderers/vt_metal.mm
 
     HEADERS += \
+        backend/macnative.h \
         streaming/video/ffmpeg-renderers/vt.h
+
+    # PyroWave decodes in Metal here, without the pyrowave/ library and its Vulkan
+    !disable-pyrowave {
+        message(PyroWave decoder enabled)
+        DEFINES += HAVE_PYROWAVE
+        SOURCES += \
+            streaming/video/pyrowave/pyrowavemetal.mm \
+            streaming/video/pyrowave/pyrowaveframing.cpp
+        HEADERS += \
+            streaming/video/pyrowave/pyrowavedecoder.h \
+            streaming/video/pyrowave/pyrowaveframing.h \
+            streaming/video/pyrowave/pyrowavesurfaces.h
+    }
 }
 discord-rpc {
     message(Discord integration enabled)
@@ -685,12 +700,13 @@ win32 {
 }
 macx {
     # Create Info.plist in object dir with the correct version string
-    system(cp $$PWD/Info.plist $$OUT_PWD/Info.plist)
-    system(sed -i -e 's/VERSION/$$cat(version.txt)/g' $$OUT_PWD/Info.plist)
+    # Quoted, because either path can contain spaces. version.txt starts with a BOM.
+    MAC_VERSION = $$system(LC_ALL=C tr -cd 0-9. < \"$$PWD/version.txt\")
+    system(sed -e s/VERSION/$$MAC_VERSION/g -e s/MACOS_MINIMUM/$$QMAKE_MACOSX_DEPLOYMENT_TARGET/g \"$$PWD/Info.plist\" > \"$$OUT_PWD/Info.plist\")
 
     QMAKE_INFO_PLIST = $$OUT_PWD/Info.plist
 
-    APP_BUNDLE_RESOURCES.files = moonlight.icns
+    APP_BUNDLE_RESOURCES.files = streamlight.icns
     APP_BUNDLE_RESOURCES.path = Contents/Resources
 
     APP_BUNDLE_PLIST.files = $$OUT_PWD/Info.plist

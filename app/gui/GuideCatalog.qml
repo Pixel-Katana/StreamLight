@@ -357,7 +357,9 @@ QtObject {
         ]
     }
 
-    function inGroup(key) { return lessons.filter(function(l) { return l.group === key }) }
+    // Two lessons are about things only the Windows app does.
+    function _here(l) { return Qt.platform.os !== "osx" || (l.id !== "tv" && l.id !== "signin") }
+    function inGroup(key) { return lessons.filter(function(l) { return l.group === key && _here(l) }) }
     // Every lesson, in the order the list shows them.
     function ordered() {
         var out = []

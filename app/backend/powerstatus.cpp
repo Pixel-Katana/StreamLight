@@ -6,6 +6,10 @@
 #include <windows.h>
 #endif
 
+#ifdef Q_OS_DARWIN
+#include "macnative.h"
+#endif
+
 // How often the state is re-read. Small enough that plugging a handheld in shows up while the
 // user's hand is still on the cable, cheap enough that it does not matter that it never stops:
 // GetSystemPowerStatus reads values the power manager already holds.
@@ -60,6 +64,12 @@ void PowerStatus::refresh()
             charging = pluggedIn && percent >= 0 && percent < 100;
         }
     }
+#elif defined(Q_OS_DARWIN)
+    const MacNative::Battery battery = MacNative::battery();
+    present   = battery.present;
+    percent   = battery.percent;
+    pluggedIn = battery.pluggedIn;
+    charging  = battery.charging;
 #endif
 
     if (present == m_Present && percent == m_Percent &&

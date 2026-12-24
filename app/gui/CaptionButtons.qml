@@ -32,10 +32,12 @@ Item {
     anchors.right: parent ? parent.right : undefined
     width: WindowChrome.buttonWidth * 3
     height: WindowChrome.inset
-    visible: WindowChrome.inset > 0
+    // On macOS the buttons are the system's own (buttonWidth 0).
+    visible: WindowChrome.inset > 0 && WindowChrome.buttonWidth > 0
 
     // Segoe Fluent Icons on Windows 11, Segoe MDL2 Assets — same code points — on Windows 10.
-    readonly property string _iconFont: Qt.fontFamilies().indexOf("Segoe Fluent Icons") >= 0
+    readonly property string _iconFont: Qt.platform.os === "osx" ? Theme.family
+                                        : Qt.fontFamilies().indexOf("Segoe Fluent Icons") >= 0
                                         ? "Segoe Fluent Icons" : "Segoe MDL2 Assets"
     readonly property bool _maximized: Window.window && Window.window.visibility === Window.Maximized
 
